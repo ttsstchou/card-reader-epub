@@ -14,6 +14,7 @@ settings_start=s.index('    if (import_obsidian2.Platform.isIosApp)')
 settings_end=s.index('    new import_obsidian2.Setting(containerEl).setName("\\u672A\\u8BFB',settings_start)
 destination_settings=s[settings_start:settings_end]
 cut(s[settings_start:settings_end], '    if (!import_obsidian2.Platform.isIosApp)', """    containerEl.classList.add("cre-settings");
+    languageSettings(this);
     exportSettings(this);
     librarySettings(this);
     const preferences = containerEl.createEl('details');
@@ -41,12 +42,14 @@ cut('  exportFolder(folder) {','  exportActive() {','''  exportFolder(folder) { 
     const title=scope?(scope.split('/').pop()||this.app.vault.getName()):'阅读';
     const opts={...this.settings, cover:this.settings.folderCovers[scope]||this.settings.cover};
     if(filtered)opts.existingFile='number';
-    return this.exporter.exportFolder({name:filtered?unreadBookName(title).replace(/未读文章 (?=[0-9]{8}$)/,status+'文章 '):title,path:roots.join(', ')},files,opts)
+    return this.exporter.exportFolder({name:filtered?(uiLanguage==='en'?title+' '+(mode==='read'?'Read':'Unread')+' articles '+unreadBookName(title).slice(-8):unreadBookName(title).replace(/未读文章 (?=[0-9]{8}$)/,status+'文章 ')):title,path:roots.join(', ')},files,opts)
   }
 ''')
 replace('    this.settings = loadSettings(await this.loadData());','''    const saved=await this.loadData()||{};
     const migrated=saved.unreadRoot?[saved.unreadRoot]:[];
     this.settings={...loadSettings(saved),readRoots:saved.readRoots||[...migrated],exportRoots:saved.exportRoots||[...migrated],markStyle:saved.markStyle||'check',recursive:saved.recursive!==false,cover:saved.cover||{template:0},folderCovers:saved.folderCovers||{}};
+    this.settings.language=saved.language==='en'?'en':'zh';
+    uiLanguage=this.settings.language;
     await setupReading(this);''')
 replace('cover: renderPngCover','''cover: async (title,opt) => {
         const selected = selectRandomCover(opt,this.previousCoverTemplate);
@@ -64,6 +67,20 @@ replace('    const actions = new import_obsidian3.Setting(modal.contentEl);', ''
     actions.controlEl.classList.add('cre-export-buttons');
     actions.controlEl.style.width = '100%';''')
 i=s.rindex('// src/main.ts');s=s[:i]+'\n'.join((root/'src'/n).read_text() for n in ['covers.js','library.js','settings.js'])+'\n'+s[i:]
+import re,ast
+translations=json.loads((root/'src/i18n.json').read_text())
+start=s.index('// src/settings/settings.ts')
+def translate_literal(match):
+ try:
+  value=ast.literal_eval(match.group())
+ except (ValueError,SyntaxError):
+  return match.group()
+ return 'uiText('+json.dumps(value,ensure_ascii=False)+')' if value in translations else match.group()
+pattern=r'''"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*' '''.strip()
+s=s[:start]+re.sub(pattern,translate_literal,s[start:])
+i=s.index('// src/settings/settings.ts')
+s=s[:i]+(root/'src/i18n.js').read_text().replace('__TRANSLATIONS__',json.dumps(translations,ensure_ascii=False))+'\n'+s[i:]
+s=re.sub(r'new (?:import_obsidian[234]\.)?Notice\(', 'new UiNotice(', s)
 out=root/'release/card-reader-epub';out.mkdir(exist_ok=True,parents=True)
 (out/'main.js').write_text(s)
 (out/'styles.css').write_text((root/'src/mobile.css').read_text())

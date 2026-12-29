@@ -72,7 +72,7 @@ class Reading {
        .filter(path => this.read.has(path) !== value)
        .map(path => [path, value]);
      if (changes.length) await this.append(changes);
-     new Notice(`已更新 ${changes.length} 篇文章的阅读状态`);
+     new Notice((uiLanguage==='en'?`Updated reading status for ${changes.length} articles`:`已更新 ${changes.length} 篇文章的阅读状态`));
    });
  }
  files(roots){return this.v.getMarkdownFiles().filter(f=>!journal(f.path)&&roots.some(r=>inside(f.path,r,this.p.settings.recursive))).sort((a,b)=>a.path.localeCompare(b.path,'zh-CN',{numeric:true}))}
@@ -99,7 +99,7 @@ function book(p,folder){
    button.onclick=()=>{m.close();p.compile([root],mode)};
  }
  const readCount=files.filter(f=>p.library.read.has(f.path)).length;
- m.contentEl.createEl('p',{text:`共 ${files.length} 篇 · 已读 ${readCount} 篇 · 未读 ${files.length-readCount} 篇`});
+ m.contentEl.createEl('p',{text:(uiLanguage==='en'?`${files.length} articles · ${readCount} read · ${files.length-readCount} unread`:`共 ${files.length} 篇 · 已读 ${readCount} 篇 · 未读 ${files.length-readCount} 篇`)});
  if(!files.length)m.contentEl.createEl('p',{text:'此范围没有 Markdown 文章。'});
  for(const f of files){
    const read=p.library.read.has(f.path);
@@ -128,7 +128,7 @@ function setupReading(p){
    if (!files.length) return;
    for (const value of [true, false]) {
      menu.addItem(item => item
-       .setTitle(value ? `标为已读（${files.length} 篇）` : `取消已读（${files.length} 篇）`)
+       .setTitle(value ? (uiLanguage==='en'?`Mark as read (${files.length} articles)`:`标为已读（${files.length} 篇）`) : (uiLanguage==='en'?`Mark as unread (${files.length} articles)`:`取消已读（${files.length} 篇）`))
        .setIcon(value ? 'check' : 'undo-2')
        .onClick(() => p.library.markFiles(files, value)));
    }
