@@ -1,0 +1,76 @@
+.cre-settings, .cre-modal {
+  container: cre-panel / inline-size;
+  min-inline-size: 0;
+}
+.cre-settings .setting-item-info,
+.cre-modal .setting-item-info {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.cre-export-buttons, .cre-book-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 8px;
+}
+.cre-export-buttons > button, .cre-book-actions > button {
+  inline-size: 100%;
+  block-size: auto;
+  min-block-size: 44px;
+  white-space: normal;
+}
+.cre-cover-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 76px), 1fr));
+  gap: 8px;
+  margin-block: 12px;
+}
+.cre-cover-grid > button {
+  min-inline-size: 0;
+  block-size: auto;
+  padding: 0;
+  overflow: hidden;
+}
+.cre-cover-grid img {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: contain;
+}
+.cre-cover-grid button[aria-pressed="true"] {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+.cre-modal .cre-cover-preview {
+  inline-size: min(36%, 120px);
+  block-size: auto;
+  margin-inline: auto;
+  display: block;
+}
+.cre-modal .cre-cover-save {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--background-primary);
+}
+.is-mobile :is(.cre-settings, .cre-modal) :is(button, select),
+.is-mobile .cre-mark {
+  min-block-size: 44px;
+}
+.is-mobile .cre-mark { min-inline-size: 44px; }
+.cre-settings .setting-item-control input[type="text"] {
+  max-inline-size: 100%;
+}
+@container cre-panel (max-width: 360px) {
+  :is(.cre-settings, .cre-modal) .setting-item-control {
+    flex-wrap: wrap;
+    min-inline-size: 0;
+  }
+  :is(.cre-settings, .cre-modal) .setting-item:not(.setting-item-heading) {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  :is(.cre-settings, .cre-modal) .setting-item-info {
+    flex-basis: 100%;
+    margin-inline-end: 0;
+  }
+}

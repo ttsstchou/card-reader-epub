@@ -1,0 +1,105 @@
+const {Modal,Setting,TFolder,TFile,Notice,FuzzySuggestModal}=import_obsidian4;
+const stateFolder='EPUB 阅读记录';
+const journal=(p)=>p.startsWith(stateFolder+'/');
+const inside=(path,root,deep=true)=>{const prefix=root==='/'?'':root+'/';return path.startsWith(prefix)&&(deep||!path.slice(prefix.length).includes('/'))};
+class Picker extends FuzzySuggestModal{
+ constructor(app,items,choose){super(app);this.items=items;this.choose=choose}
+ getItems(){return this.items}
+ getItemText(x){return x.path||'/'}
+ onChooseItem(x){this.choose(x)}
+}
+function folders(p,choose){new Picker(p.app,[p.app.vault.getRoot(),...p.app.vault.getAllLoadedFiles().filter(f=>f instanceof TFolder && f.path!=='/' && f.path!==stateFolder && !journal(f.path))],f=>choose(f.path||'/')).open()}
+class Reading {
+ constructor(p){this.p=p;this.v=p.app.vault;this.read=new Set();this.queue=Promise.resolve();this.timer=0;this.dead=false}
+ async start(){
+   const p=this.p;
+   for(const event of ['create','modify','delete'])p.registerEvent(this.v.on(event,f=>{if(journal(f.path))this.refresh()}));
+   p.registerEvent(this.v.on('rename',(f,old)=>{
+     if(journal(old)||journal(f.path)){this.refresh();return}
+     this.enqueue(async()=>{await this.load();let events=[];for(const path of this.read)if(path===old||path.startsWith(old+'/'))events.push([path,false],[f.path+path.slice(old.length),true]);if(events.length)await this.append(events)});
+   }));
+   p.app.workspace.onLayoutReady(()=>{if(this.dead)return;this.paint();this.observer=new MutationObserver(records=>{if(records.some(r=>[...r.addedNodes].some(n=>n.nodeType===1&&!n.matches('.cre-mark'))))this.schedule()});this.observer.observe(document.body,{subtree:true,childList:true})});
+   await this.load();
+ }
+ stop(){this.dead=true;clearTimeout(this.timer);clearTimeout(this.loadTimer);this.observer?.disconnect();document.querySelectorAll('.cre-mark').forEach(e=>e.remove())}
+ enqueue(task){this.queue=this.queue.then(task).catch(e=>new Notice('阅读记录操作失败 '+e.message));return this.queue}
+ refresh(){clearTimeout(this.loadTimer);this.loadTimer=setTimeout(()=>this.enqueue(()=>this.load()),180)}
+ async load(){
+   const files=this.v.getMarkdownFiles().filter(f=>journal(f.path)&&f.name.startsWith('阅读状态-'));
+   const logs=await Promise.all(files.map(f=>this.v.read(f)));
+   let events=[];for(const log of logs)for(const line of log.split('\n')){if(!line.startsWith('['))continue;try{const e=JSON.parse(line);if(typeof e[0]==='number'&&typeof e[1]==='string'&&typeof e[2]==='string'&&typeof e[3]==='boolean')events.push(e)}catch{}}
+   events.sort((a,b)=>a[0]-b[0]||a[1].localeCompare(b[1]));this.last=events[events.length-1]?.[0]||0;
+   this.read.clear();for(const [,,path,value] of events)if(value)this.read.add(path);else this.read.delete(path);
+   this.schedule();this.onUpdate?.();
+ }
+ async append(pairs){
+   const key='cre-device:'+this.v.getName();let id=localStorage.getItem(key);
+   if(!id){id=bookUuid();localStorage.setItem(key,id)}
+   if(!this.v.getAbstractFileByPath(stateFolder)){
+     try { await this.v.createFolder(stateFolder) }
+     catch(error){ if(!(this.v.getAbstractFileByPath(stateFolder) instanceof TFolder))throw error }
+   }
+   const target=stateFolder+'/阅读状态-'+id+'.md';let f=this.v.getAbstractFileByPath(target);
+   let t=Math.max(Date.now(),this.last+1);const rows=pairs.map(([path,value],i)=>JSON.stringify([t+i,id,path,value])).join('\n')+'\n';
+   if(f)await this.v.process(f,old=>old+'\n'+rows);else await this.v.create(target,'# EPUB 阅读记录\n\n'+rows);await this.load()
+ }
+ toggle(file){return this.enqueue(async()=>{await this.load();await this.append([[file.path,!this.read.has(file.path)]])})}
+ markFiles(files, value) {
+   return this.enqueue(async () => {
+     await this.load();
+     const changes = [...new Set(files.map(file => file.path))]
+       .filter(path => this.read.has(path) !== value)
+       .map(path => [path, value]);
+     if (changes.length) await this.append(changes);
+     new Notice(`已更新 ${changes.length} 篇文章的阅读状态`);
+   });
+ }
+ files(roots){return this.v.getMarkdownFiles().filter(f=>!journal(f.path)&&roots.some(r=>inside(f.path,r,this.p.settings.recursive))).sort((a,b)=>a.path.localeCompare(b.path,'zh-CN',{numeric:true}))}
+ schedule(){if(this.dead)return;clearTimeout(this.timer);this.timer=setTimeout(()=>this.paint(),40)}
+ paint(){
+ for(const el of document.querySelectorAll('.nav-file-title[data-path]')){
+   const path=el.dataset.path, mode=this.p.settings.markStyle, read=this.read.has(path);
+   let btn=el.querySelector('.cre-mark');const visible=/\.md$/i.test(path)&&!journal(path)&&this.p.settings.readRoots.some(r=>inside(path,r))&&(mode==='box'||(mode==='dot'?!read:read));
+   if(!visible){btn?.remove();continue}
+   if(!btn){btn=document.createElement('button');btn.className='cre-mark';btn.type='button';btn.style.cssText='flex:none;background:transparent;box-shadow:none;padding:0 4px;height:auto;color:var(--text-accent)';btn.onclick=e=>{e.preventDefault();e.stopPropagation();const f=this.v.getAbstractFileByPath(el.dataset.path);if(f)this.toggle(f)};el.append(btn)}
+   btn.style.order=mode==='box'?'-1':'3';btn.style.marginLeft=mode==='check'?'auto':'';const label=read?'标为未读':'标为已读';btn.title=label;btn.setAttribute('aria-label',label);const symbol=mode==='box'?(read?'☑':'☐'):mode==='dot'?'●':'✓';if(btn.textContent!==symbol)btn.textContent=symbol;
+ }}
+}
+function book(p,folder){
+ let m=new Modal(p.app), root=folder.path||'/';m.contentEl.classList.add('cre-modal');m.setTitle(folder.name||p.app.vault.getName());
+ const draw=()=>{m.contentEl.empty();let files=p.library.files([root]);let actions=new Setting(m.contentEl).setName('包含子文件夹').addToggle(t=>t.setValue(p.settings.recursive).onChange(async v=>{p.settings.recursive=v;await p.saveSettings();draw()}));
+ const buttons=m.contentEl.createDiv({cls:'cre-book-actions'});
+ for(const [mode,label] of [['unread','导出未读'],['read','导出已读'],['all','导出全部']]){
+   const button=buttons.createEl('button',{text:label});
+   button.disabled=!files.some(file=>mode==='all'||p.library.read.has(file.path)===(mode==='read'));
+   button.onclick=()=>{m.close();p.compile([root],mode)};
+ }
+ for(const f of files)new Setting(m.contentEl).setName(f.basename).setDesc(f.path).addToggle(t=>t.setValue(p.library.read.has(f.path)).onChange(()=>p.library.toggle(f)));
+ };p.library.onUpdate=draw;m.onClose=()=>{delete p.library.onUpdate};draw();m.open();
+}
+function setupReading(p){
+ p.library=new Reading(p);p.register(()=>p.library.stop());
+ p.registerEvent(p.app.workspace.on('file-menu',(menu,f)=>{
+ if(f instanceof TFolder)menu.addItem(i=>i.setTitle('打开阅读书单').onClick(()=>book(p,f)));
+ if(f instanceof TFile&&f.extension.toLowerCase()==='md'&&!journal(f.path))menu.addItem(i=>i.setTitle(p.library.read.has(f.path)?'标为未读':'标为已读').onClick(()=>p.library.toggle(f)));
+ }));
+ p.registerEvent(p.app.workspace.on('files-menu', (menu, selected) => {
+   const files = selected.filter(file => file instanceof TFile && file.extension.toLowerCase() === 'md' && !journal(file.path));
+   if (!files.length) return;
+   for (const value of [true, false]) {
+     menu.addItem(item => item
+       .setTitle(value ? `标为已读（${files.length} 篇）` : `取消已读（${files.length} 篇）`)
+       .setIcon(value ? 'check' : 'undo-2')
+       .onClick(() => p.library.markFiles(files, value)));
+   }
+ }));
+ p.addCommand({id:'compile-read-reader-epub',name:'一键汇编已读文章为 EPUB',callback:()=>p.exportRead()});
+ p.addCommand({id:'toggle-active-reading-status',name:'切换当前文章的已读状态',checkCallback:checking=>{
+   const file=p.app.workspace.getActiveFile();
+   if(!(file instanceof TFile)||file.extension.toLowerCase()!=='md'||journal(file.path))return false;
+   if(!checking)p.library.toggle(file);
+   return true;
+ }});
+ p.addCommand({id:'open-reading-list',name:'打开阅读书单',callback:()=>folders(p,path=>book(p,path==='/'?p.app.vault.getRoot():p.app.vault.getAbstractFileByPath(path)))});
+ return p.library.start()
+}
