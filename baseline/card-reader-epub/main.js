@@ -30159,7 +30159,7 @@ var CardReaderPlugin = class extends import_obsidian4.Plugin {
       if (!checking) void this.exporter.export(file, this.settings);
       return true;
     } });
-    this.addCommand({ id: "compile-folder-reader-epub", name: "\u6C47\u7F16\u6587\u4EF6\u5939\u4E3A\u9605\u8BFB\u5668 EPUB", callback: () => {
+    this.addCommand({ id: "compile-folder-reader-epub", name: "汇编文件夹（全部）为 EPUB", callback: () => {
       const folders = this.app.vault.getAllLoadedFiles().filter((file) => "children" in file && !!file.path).sort((a, b) => a.path.localeCompare(b.path, "zh-CN", { numeric: true }));
       new FolderPicker(this.app, folders, (folder) => this.exportFolder(folder)).open();
     } });
@@ -30168,9 +30168,14 @@ var CardReaderPlugin = class extends import_obsidian4.Plugin {
       if (file instanceof import_obsidian4.TFile && file.extension.toLowerCase() === "md") menu.addItem((item) => item.setTitle("\u5BFC\u51FA\u4E3A\u9605\u8BFB\u5668 EPUB").setIcon("book-open").onClick(() => {
         void this.exporter.export(file, this.settings);
       }));
-      if (file instanceof import_obsidian4.TFolder) menu.addItem((item) => item.setTitle("\u6C47\u7F16\u6587\u4EF6\u5939\u4E3A\u9605\u8BFB\u5668 EPUB").setIcon("book-open").onClick(() => {
-        this.exportFolder(file);
-      }));
+      if (file instanceof import_obsidian4.TFolder) {
+        menu.addItem((item) => item.setTitle("汇编文件夹（全部）为 EPUB").setIcon("book-open").onClick(() => {
+          this.exportFolder(file);
+        }));
+        menu.addItem((item) => item.setTitle("汇编文件夹（未读）为 EPUB").setIcon("book-check").onClick(() => {
+          void this.compile([file.path || "/"], "unread");
+        }));
+      }
     }));
   }
   exportFolder(folder) {

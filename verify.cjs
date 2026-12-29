@@ -5,6 +5,7 @@ class TFile {constructor(path){this.path=path;this.name=path.split('/').pop();th
 class Plugin {addCommand(){} addRibbonIcon(){} addSettingTab(){} registerEvent(){} register(){} async loadData(){return {unreadRoot:'Books',debug:true}}}
 const api={TFolder,TFile,Plugin,MarkdownView:class{},PluginSettingTab:class{},FuzzySuggestModal:class{},Platform:{isIosApp:true},Notice:class{constructor(message){throw Error(message)}}};
 const phone=new Map();
+const workspaceEvents=[];
 let shared;
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=','base64');
 const files=new Map([['Books',new TFolder('Books')],['Books/子',new TFolder('Books/子')],['Books/✅ A.md',new TFile('Books/✅ A.md')],['Books/子/B.md',new TFile('Books/子/B.md')]]);
@@ -13,7 +14,7 @@ const vault={getName:()=> '仓库',getMarkdownFiles:()=>[...files.values()].filt
 const ctx={module:{},require(n){assert.equal(n,'obsidian');return api},crypto,Intl,console,TextEncoder,TextDecoder,File,Blob,URL,URLSearchParams,setTimeout,clearTimeout,window:{},localStorage:{getItem:k=>phone.get(k),setItem:(k,v)=>phone.set(k,v)},Image:class{async decode(){}},document:{createElement:()=>({getContext:()=>({drawImage(){}}),toBlob:cb=>cb(new Blob([png]))})},navigator:{canShare:()=>true,share:async d=>{shared=d.files[0]}}};
 vm.runInNewContext(fs.readFileSync('release/card-reader-epub/main.js','utf8')+'\nmodule.exports.verify={coverSvg,selectRandomCover};',ctx);
 (async()=>{
- const p=new ctx.module.exports.default();p.app={vault,workspace:{on(){},onLayoutReady(){},getActiveViewOfType:()=>null,getLeavesOfType:()=>[]}};await p.onload();
+ const p=new ctx.module.exports.default();p.app={vault,workspace:{on(name,handler){workspaceEvents.push([name,handler])},onLayoutReady(){},getActiveViewOfType:()=>null,getLeavesOfType:()=>[]}};await p.onload();
  const first=files.get('Books/✅ A.md');
  assert.equal(p.library.read.has(first.path),false);
  await p.library.toggle(first);assert.equal(p.library.read.has(first.path),true);
@@ -36,9 +37,16 @@ vm.runInNewContext(fs.readFileSync('release/card-reader-epub/main.js','utf8')+'\
  await p.exportRead();
  assert.match(shared.name,/已读文章/);
  fs.writeFileSync('/private/tmp/cre-read.epub',Buffer.from(await shared.arrayBuffer()));
+ const items=[];
+ const menu={addItem(build){const item={setTitle(title){this.title=title;return this},setIcon(){return this},onClick(run){this.run=run;return this}};build(item);items.push(item)}};
+ for(const [name,handler] of workspaceEvents)if(name==='file-menu')handler(menu,files.get('Books'));
+ assert.deepEqual(items.filter(item=>item.title.includes('汇编文件夹')).map(item=>item.title),['汇编文件夹（全部）为 EPUB','汇编文件夹（未读）为 EPUB']);
+ let clicked;p.compile=(roots,mode)=>{clicked={roots,mode}};
+ items.find(item=>item.title==='汇编文件夹（未读）为 EPUB').run();
+ assert.equal(JSON.stringify(clicked),JSON.stringify({roots:['Books'],mode:'unread'}));
  await p.library.toggle(first);assert.equal(p.library.read.has(first.path),false);
  p.library.stop = ()=>{};
  clearTimeout(p.library.timer);
- console.log('verified reading persistence, original text, deduplication, templates, iOS share payload');
+ console.log('verified reading persistence, folder unread menu, templates, iOS share payload');
 })().catch(e=>{console.error(e);process.exit(1)});
 
