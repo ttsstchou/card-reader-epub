@@ -67,8 +67,8 @@ i=s.rindex('// src/main.ts');s=s[:i]+'\n'.join((root/'src'/n).read_text() for n 
 out=root/'release/card-reader-epub';out.mkdir(exist_ok=True,parents=True)
 (out/'main.js').write_text(s)
 (out/'styles.css').write_text((root/'src/mobile.css').read_text())
-manifest=json.loads((base/'manifest.json').read_text());manifest['version']='0.6.6'
+manifest=json.loads((root/'manifest.json').read_text())
 (out/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2))
-with zipfile.ZipFile(root/'card-reader-epub-0.6.6.zip','w',zipfile.ZIP_DEFLATED) as z:
+with zipfile.ZipFile(root/f"card-reader-epub-{manifest['version']}.zip",'w',zipfile.ZIP_DEFLATED) as z:
  for f in out.iterdir():z.write(f,'card-reader-epub/'+f.name)
 

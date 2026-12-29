@@ -1,9 +1,9 @@
 {
   "id": "card-reader-epub",
-  "name": "卡片阅读器 EPUB",
-  "version": "0.6.6",
+  "name": "Card Reader EPUB",
+  "version": "0.6.7",
   "minAppVersion": "1.5.0",
-  "description": "将 Markdown 重排为适合小屏阅读器的 EPUB，并自动生成封面。",
+  "description": "Export notes and reading lists to EPUB with customizable book covers.",
   "author": "周阳",
   "isDesktopOnly": false
 }
