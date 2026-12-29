@@ -18,7 +18,19 @@ class Reading {
      if(journal(old)||journal(f.path)){this.refresh();return}
      this.enqueue(async()=>{await this.load();let events=[];for(const path of this.read)if(path===old||path.startsWith(old+'/'))events.push([path,false],[f.path+path.slice(old.length),true]);if(events.length)await this.append(events)});
    }));
-   p.app.workspace.onLayoutReady(()=>{if(this.dead)return;this.paint();this.observer=new MutationObserver(records=>{if(records.some(r=>[...r.addedNodes].some(n=>n.nodeType===1&&!n.matches('.cre-mark'))))this.schedule()});this.observer.observe(document.body,{subtree:true,childList:true})});
+   p.app.workspace.onLayoutReady(()=>{
+     if(this.dead)return;
+     this.enqueue(()=>this.load());
+     this.observer=new MutationObserver(records=>{
+       if(records.some(r=>r.type==='attributes'||[...r.addedNodes].some(n=>n.nodeType===1&&!n.matches('.cre-mark'))||
+         [...r.removedNodes].some(n=>n.nodeType===1&&n.matches('.cre-mark'))))this.schedule();
+     });
+     this.observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['data-path']});
+   });
+   if(import_obsidian4.Platform.isMobileApp){
+     p.registerDomEvent(document,'visibilitychange',()=>{if(!document.hidden)this.refresh()});
+     p.registerEvent(p.app.workspace.on('layout-change',()=>this.schedule()));
+   }
    await this.load();
  }
  stop(){this.dead=true;clearTimeout(this.timer);clearTimeout(this.loadTimer);this.observer?.disconnect();document.querySelectorAll('.cre-mark').forEach(e=>e.remove())}
@@ -55,13 +67,14 @@ class Reading {
    });
  }
  files(roots){return this.v.getMarkdownFiles().filter(f=>!journal(f.path)&&roots.some(r=>inside(f.path,r,this.p.settings.recursive))).sort((a,b)=>a.path.localeCompare(b.path,'zh-CN',{numeric:true}))}
- schedule(){if(this.dead)return;clearTimeout(this.timer);this.timer=setTimeout(()=>this.paint(),40)}
+ schedule(){if(this.dead||this.timer)return;this.timer=setTimeout(()=>{this.timer=0;this.paint()},40)}
  paint(){
- for(const el of document.querySelectorAll('.nav-file-title[data-path]')){
-   const path=el.dataset.path, mode=this.p.settings.markStyle, read=this.read.has(path);
+ for(const el of document.querySelectorAll('.nav-file-title[data-path], .nav-file[data-path] > .nav-file-title')){
+   const rowPath=()=>el.dataset.path||el.parentElement?.dataset.path||'';
+   const path=rowPath(), mode=this.p.settings.markStyle, read=this.read.has(path);
    let btn=el.querySelector('.cre-mark');const visible=/\.md$/i.test(path)&&!journal(path)&&this.p.settings.readRoots.some(r=>inside(path,r))&&(mode==='box'||(mode==='dot'?!read:read));
    if(!visible){btn?.remove();continue}
-   if(!btn){btn=document.createElement('button');btn.className='cre-mark';btn.type='button';btn.style.cssText='flex:none;background:transparent;box-shadow:none;padding:0 4px;height:auto;color:var(--text-accent)';btn.onclick=e=>{e.preventDefault();e.stopPropagation();const f=this.v.getAbstractFileByPath(el.dataset.path);if(f)this.toggle(f)};el.append(btn)}
+   if(!btn){btn=document.createElement('button');btn.className='cre-mark';btn.type='button';btn.style.cssText='flex:none;background:transparent;box-shadow:none;padding:0 4px;height:auto;color:var(--text-accent)';btn.onclick=e=>{e.preventDefault();e.stopPropagation();const f=this.v.getAbstractFileByPath(rowPath());if(f)this.toggle(f)};el.append(btn)}
    btn.style.order=mode==='box'?'-1':'3';btn.style.marginLeft=mode==='check'?'auto':'';const label=read?'标为未读':'标为已读';btn.title=label;btn.setAttribute('aria-label',label);const symbol=mode==='box'?(read?'☑':'☐'):mode==='dot'?'●':'✓';if(btn.textContent!==symbol)btn.textContent=symbol;
  }}
 }
