@@ -29972,22 +29972,37 @@ var import_obsidian3 = require("obsidian");
 function cancelled(error) {
   return error?.name === "AbortError" || /cancel(?:led|ed)/i.test(String(error));
 }
+var shareCachePath = "";
 async function shareEpub(app, storage, bytes, name) {
   const file = new File([new Uint8Array(bytes)], epubFilename(name), { type: "application/epub+zip" });
   const data = { files: [file] };
-  const canShare = !!navigator.share && (!navigator.canShare || navigator.canShare(data));
-  if (canShare) {
-    try {
-      await navigator.share(data);
-      return;
-    } catch (error) {
-      if (cancelled(error)) return;
-    }
+  let canShare = false;
+  try {
+    canShare = !!navigator.share && (!navigator.canShare || navigator.canShare(data));
+  } catch {
   }
   const { Share, Filesystem } = window.Capacitor?.Plugins ?? {};
-  if (Share?.share && Filesystem?.writeFile) {
-    const path2 = "epub-" + crypto.getRandomValues(new Uint32Array(4)).join("-");
+  const canUseBridge = typeof Share?.share === "function" && typeof Filesystem?.writeFile === "function";
+  const tryShare = async () => {
+    if (canShare) {
+      try {
+        await navigator.share(data);
+        return "shared";
+      } catch (error) {
+        if (cancelled(error)) return "cancelled";
+        console.warn("[Card Reader EPUB] Web Share failed:", error);
+      }
+    }
+    if (!canUseBridge) return "unavailable";
+    const path2 = "card-reader-epub-" + crypto.getRandomValues(new Uint32Array(4)).join("-");
     try {
+      if (shareCachePath) {
+        try {
+          await Filesystem.rmdir({ directory: "CACHE", path: shareCachePath, recursive: true });
+        } catch {
+        }
+        shareCachePath = "";
+      }
       const base64 = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result).split(",")[1]);
@@ -29995,30 +30010,40 @@ async function shareEpub(app, storage, bytes, name) {
         reader.readAsDataURL(file);
       });
       const { uri } = await Filesystem.writeFile({ directory: "CACHE", path: path2 + "/" + file.name, data: base64, recursive: true });
-      await Share.share({ url: uri });
-      return;
-    } catch (error) {
-      if (cancelled(error)) return;
-    } finally {
-      try {
-        await Filesystem.rmdir({ directory: "CACHE", path: path2, recursive: true });
-      } catch {
+      for (const payload of [{ title: file.name, files: [uri] }, { title: file.name, url: uri }]) {
+        try {
+          await Share.share(payload);
+          // The receiving app may read the file after the share sheet closes.
+          shareCachePath = path2;
+          return "shared";
+        } catch (error) {
+          if (cancelled(error)) {
+            shareCachePath = path2;
+            return "cancelled";
+          }
+          console.warn("[Card Reader EPUB] Native Share failed:", error);
+        }
       }
+    } catch (error) {
+      console.warn("[Card Reader EPUB] Share file preparation failed:", error);
     }
-  }
+    try {
+      await Filesystem.rmdir({ directory: "CACHE", path: path2, recursive: true });
+    } catch {
+    }
+    return "unavailable";
+  };
+  if (await tryShare() !== "unavailable") return;
   await new Promise((resolve) => {
     const modal = new import_obsidian3.Modal(app);
     modal.onClose = resolve;
     modal.setTitle(file.name);
-    const message = modal.contentEl.createEl("p", { text: canShare ? "EPUB \u5DF2\u751F\u6210\u3002\u70B9\u4E0B\u65B9\u6309\u94AE\uFF0C\u5728\u7CFB\u7EDF\u5206\u4EAB\u83DC\u5355\u4E2D\u9009\u201C\u5B58\u50A8\u5230\u6587\u4EF6\u201D\u3002" : "\u5F53\u524D\u73AF\u5883\u65E0\u6CD5\u6253\u5F00\u7CFB\u7EDF\u5206\u4EAB\u83DC\u5355\u3002\u53EF\u5C06 EPUB \u4FDD\u5B58\u5230\u4ED3\u5E93\u7684 EPUB \u6587\u4EF6\u5939\u3002" });
+    const message = modal.contentEl.createEl("p", { text: "无法打开系统分享菜单。可重试分享，或将 EPUB 保存到仓库后从文件列表分享给微信读书。" });
     const actions = new import_obsidian3.Setting(modal.contentEl);
-    if (canShare) actions.addButton((button) => button.setButtonText("\u5B58\u50A8\u5230\u6587\u4EF6").setCta().onClick(async () => {
-      try {
-        await navigator.share(data);
-        modal.close();
-      } catch (error) {
-        if (!cancelled(error)) message.setText("\u65E0\u6CD5\u6253\u5F00\u5206\u4EAB\u83DC\u5355\uFF0C\u8BF7\u6539\u4E3A\u4FDD\u5B58\u5230\u4ED3\u5E93\u3002");
-      }
+    if (canShare || canUseBridge) actions.addButton((button) => button.setButtonText("分享到其他 App").setCta().onClick(async () => {
+      const outcome = await tryShare();
+      if (outcome !== "unavailable") modal.close();
+      else message.setText("分享仍不可用。请保存到仓库，再从文件列表将 EPUB 分享给微信读书。");
     }));
     actions.addButton((button) => button.setButtonText("\u4FDD\u5B58\u5230\u4ED3\u5E93").onClick(async () => {
       button.setDisabled(true);
