@@ -30,10 +30,19 @@ class Reading {
    if(import_obsidian4.Platform.isMobileApp){
      p.registerDomEvent(document,'visibilitychange',()=>{if(!document.hidden)this.refresh()});
      p.registerEvent(p.app.workspace.on('layout-change',()=>this.schedule()));
+     this.mobileTimer=setInterval(()=>this.paint(),1000);
    }
    await this.load();
  }
- stop(){this.dead=true;clearTimeout(this.timer);clearTimeout(this.loadTimer);this.observer?.disconnect();document.querySelectorAll('.cre-mark').forEach(e=>e.remove())}
+ documents(){
+   const docs=new Set([document]);
+   for(const leaf of this.p.app.workspace.getLeavesOfType('file-explorer')){
+     const doc=leaf.view?.containerEl?.ownerDocument;
+     if(doc)docs.add(doc);
+   }
+   return docs;
+ }
+ stop(){this.dead=true;clearTimeout(this.timer);clearTimeout(this.loadTimer);clearInterval(this.mobileTimer);this.observer?.disconnect();for(const doc of this.documents())doc.querySelectorAll('.cre-mark').forEach(e=>e.remove())}
  enqueue(task){this.queue=this.queue.then(task).catch(e=>new Notice('阅读记录操作失败 '+e.message));return this.queue}
  refresh(){clearTimeout(this.loadTimer);this.loadTimer=setTimeout(()=>this.enqueue(()=>this.load()),180)}
  async load(){
@@ -69,13 +78,15 @@ class Reading {
  files(roots){return this.v.getMarkdownFiles().filter(f=>!journal(f.path)&&roots.some(r=>inside(f.path,r,this.p.settings.recursive))).sort((a,b)=>a.path.localeCompare(b.path,'zh-CN',{numeric:true}))}
  schedule(){if(this.dead||this.timer)return;this.timer=setTimeout(()=>{this.timer=0;this.paint()},40)}
  paint(){
- for(const el of document.querySelectorAll('.nav-file-title[data-path], .nav-file[data-path] > .nav-file-title')){
+ for(const doc of this.documents())for(const el of doc.querySelectorAll('.nav-file-title[data-path], .nav-file[data-path] > .nav-file-title')){
    const rowPath=()=>el.dataset.path||el.parentElement?.dataset.path||'';
    const path=rowPath(), mode=this.p.settings.markStyle, read=this.read.has(path);
    let btn=el.querySelector('.cre-mark');const visible=/\.md$/i.test(path)&&!journal(path)&&this.p.settings.readRoots.some(r=>inside(path,r))&&(mode==='box'||(mode==='dot'?!read:read));
    if(!visible){btn?.remove();continue}
-   if(!btn){btn=document.createElement('button');btn.className='cre-mark';btn.type='button';btn.style.cssText='flex:none;background:transparent;box-shadow:none;padding:0 4px;height:auto;color:var(--text-accent)';btn.onclick=e=>{e.preventDefault();e.stopPropagation();const f=this.v.getAbstractFileByPath(rowPath());if(f)this.toggle(f)};el.append(btn)}
-   btn.style.order=mode==='box'?'-1':'3';btn.style.marginLeft=mode==='check'?'auto':'';const label=read?'标为未读':'标为已读';btn.title=label;btn.setAttribute('aria-label',label);const symbol=mode==='box'?(read?'☑':'☐'):mode==='dot'?'●':'✓';if(btn.textContent!==symbol)btn.textContent=symbol;
+   if(!btn){btn=doc.createElement('button');btn.className='cre-mark';btn.type='button';btn.style.cssText='flex:none;background:transparent;box-shadow:none;padding:0 4px;height:auto;color:var(--text-accent)';btn.onclick=e=>{e.preventDefault();e.stopPropagation();const f=this.v.getAbstractFileByPath(rowPath());if(f)this.toggle(f)};el.append(btn)}
+   const mobile=!!(import_obsidian4.Platform.isMobileApp||import_obsidian4.Platform.isIosApp);
+   btn.classList.toggle('cre-mobile-prefix',mobile);
+   btn.style.order=mobile||mode==='box'?'-1':'3';btn.style.marginLeft=!mobile&&mode==='check'?'auto':'';const label=read?'标为未读':'标为已读';btn.title=label;btn.setAttribute('aria-label',label);const symbol=mode==='box'?(read?'☑':'☐'):mode==='dot'?'●':'✓';if(btn.textContent!==symbol)btn.textContent=symbol;
  }}
 }
 function book(p,folder){
@@ -87,11 +98,27 @@ function book(p,folder){
    button.disabled=!files.some(file=>mode==='all'||p.library.read.has(file.path)===(mode==='read'));
    button.onclick=()=>{m.close();p.compile([root],mode)};
  }
- for(const f of files)new Setting(m.contentEl).setName(f.basename).setDesc(f.path).addToggle(t=>t.setValue(p.library.read.has(f.path)).onChange(()=>p.library.toggle(f)));
- };p.library.onUpdate=draw;m.onClose=()=>{delete p.library.onUpdate};draw();m.open();
+ const readCount=files.filter(f=>p.library.read.has(f.path)).length;
+ m.contentEl.createEl('p',{text:`共 ${files.length} 篇 · 已读 ${readCount} 篇 · 未读 ${files.length-readCount} 篇`});
+ if(!files.length)m.contentEl.createEl('p',{text:'此范围没有 Markdown 文章。'});
+ for(const f of files){
+   const read=p.library.read.has(f.path);
+   const row=new Setting(m.contentEl).setName((read?'✓ 已读 · ':'○ 未读 · ')+f.basename).setDesc(f.path);
+   row.settingEl.classList.add('cre-reading-row');
+   row.addButton(b=>b.setButtonText(read?'取消已读':'标为已读').onClick(async()=>{
+     b.setDisabled(true);
+     await p.library.toggle(f);
+   }));
+   row.addButton(b=>b.setButtonText('打开文章').onClick(async()=>{
+     await p.app.workspace.getLeaf(false).openFile(f);
+     m.close();
+   }));
+ }
+ };p.library.onUpdate=draw;m.onClose=()=>{if(p.library.onUpdate===draw)delete p.library.onUpdate};draw();m.open();p.library.enqueue(()=>p.library.load());
 }
 function setupReading(p){
  p.library=new Reading(p);p.register(()=>p.library.stop());
+ p.addRibbonIcon('library','打开阅读书单',()=>folders(p,path=>book(p,path==='/'?p.app.vault.getRoot():p.app.vault.getAbstractFileByPath(path))));
  p.registerEvent(p.app.workspace.on('file-menu',(menu,f)=>{
  if(f instanceof TFolder)menu.addItem(i=>i.setTitle('打开阅读书单').onClick(()=>book(p,f)));
  if(f instanceof TFile&&f.extension.toLowerCase()==='md'&&!journal(f.path))menu.addItem(i=>i.setTitle(p.library.read.has(f.path)?'标为未读':'标为已读').onClick(()=>p.library.toggle(f)));

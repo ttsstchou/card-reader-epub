@@ -75,22 +75,22 @@
   }
 }
 
-/* Keep the mark inside the drawer even when the title is truncated. */
-.is-mobile .nav-file-title:has(> .cre-mark) {
+.is-mobile .nav-file-title:has(> .cre-mobile-prefix) {
   display: flex;
   align-items: center;
   min-inline-size: 0;
   max-inline-size: 100%;
   box-sizing: border-box;
 }
-.is-mobile .nav-file-title:has(> .cre-mark) > .nav-file-title-content {
+.is-mobile .nav-file-title:has(> .cre-mobile-prefix) > .nav-file-title-content {
   flex: 1 1 0%;
   min-inline-size: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.is-mobile .nav-file-title > button.cre-mark {
+.is-mobile .nav-file-title > button.cre-mobile-prefix {
+  order: -1;
   display: inline-flex;
   align-items: center;
   justify-content: center;

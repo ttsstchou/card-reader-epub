@@ -1,7 +1,7 @@
 {
   "id": "card-reader-epub",
   "name": "Card Reader EPUB",
-  "version": "0.7.1",
+  "version": "0.7.4",
   "minAppVersion": "1.5.0",
   "description": "Export notes and reading lists to EPUB with customizable book covers.",
   "author": "周阳",
