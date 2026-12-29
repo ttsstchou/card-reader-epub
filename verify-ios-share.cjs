@@ -58,7 +58,8 @@ vm.createContext(ctx);
 vm.runInContext(source.slice(start, end) + '\nmodule.exports.shareEpub = shareEpub;', ctx);
 
 (async () => {
-  await ctx.module.exports.shareEpub({}, {}, new Uint8Array([1, 2, 3]), '第一本');
+  const bridgeOnlyApp = { vault: { adapter: {} } };
+  await ctx.module.exports.shareEpub(bridgeOnlyApp, {}, new Uint8Array([1, 2, 3]), '第一本');
   assert.equal(writes.length, 1);
   assert.equal(writes[0].data, 'AQID');
   assert.equal(shares.length, 1);
@@ -66,10 +67,24 @@ vm.runInContext(source.slice(start, end) + '\nmodule.exports.shareEpub = shareEp
   assert.equal(deletions.length, 0, 'shared file must remain readable');
 
   rejectFiles = true;
-  await ctx.module.exports.shareEpub({}, {}, new Uint8Array([4]), '第二本');
+  await ctx.module.exports.shareEpub(bridgeOnlyApp, {}, new Uint8Array([4]), '第二本');
   assert.equal(deletions.length, 1, 'previous temporary file is removed on next native share');
   assert.equal(shares.length, 3);
   assert.equal(shares[2].url, 'file:///cache/' + writes[1].path);
   assert.equal(deletions.length, 1, 'new shared file must remain readable');
-  console.log('verified iOS native share fallback and temporary file lifetime');
+
+  const nativeCalls = [];
+  const nativeAdapter = {
+    exists: async () => false,
+    mkdir: async (path) => { nativeCalls.push(['mkdir', path]); },
+    writeBinary: async (path, buffer) => { nativeCalls.push(['write', path, [...new Uint8Array(buffer)]]); },
+    open: async (path) => { nativeCalls.push(['open', path]); }
+  };
+  const nativeApp = { vault: { configDir: '.obsidian', adapter: nativeAdapter } };
+  await ctx.module.exports.shareEpub(nativeApp, {}, new Uint8Array([5, 6]), '第三本');
+  assert.deepEqual(nativeCalls.map((call) => call[0]), ['mkdir', 'write', 'open']);
+  assert.equal(nativeCalls[1][1], '.obsidian/plugins/card-reader-epub/share/第三本.epub');
+  assert.deepEqual(nativeCalls[1][2], [5, 6]);
+  assert.equal(shares.length, 3, 'Obsidian native sharing takes priority');
+  console.log('verified Obsidian native sharing, Capacitor fallback, and temporary file lifetime');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

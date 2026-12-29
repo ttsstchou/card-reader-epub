@@ -29,7 +29,7 @@ Turn your Obsidian notes and reading lists into EPUB books.
 
 阅读状态单独保存在仓库的 `EPUB 阅读记录/`，不修改源笔记或文件名。使用 Obsidian Sync 时，请让各设备同步该文件夹。转换与封面生成均在本机完成。手机布局和导出流程已做模拟验证，iPhone 和 iPhone Duo 仍待真机验证。
 
-如果 iOS 上分享菜单无法打开，更新到 0.6.8 后重试「分享到其他 App」。仍无法分享时，可先保存到仓库，再从文件列表长按 EPUB，使用 Obsidian 的「分享」发送到微信读书。
+如果 iOS 上分享菜单无法打开，更新到 0.6.9 后重试「分享到其他 App」。插件会优先使用 Obsidian 的原生文件分享接口；仍无法分享时，弹窗会显示接口错误，可先保存到仓库，再从文件列表长按 EPUB，使用 Obsidian 的「分享」发送到微信读书。
 
 ## English quick start
 
