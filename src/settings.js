@@ -89,7 +89,7 @@ function librarySettings(tab){
      }));
    }
    if(key==='readRoots'){
-     new Setting(details).setName('文件列表标记').addDropdown(d=>d.addOptions({check:'右侧已读 ✓',dot:'未读圆点',box:'左侧复选框'}).setValue(p.settings.markStyle).onChange(async v=>{
+     new Setting(details).setName('文件列表标记').addDropdown(d=>d.addOptions({check:'左侧已读 ✓',dot:'未读圆点',box:'左侧复选框'}).setValue(p.settings.markStyle).onChange(async v=>{
        p.settings.markStyle=v;
        await p.saveSettings();
        p.library.schedule();

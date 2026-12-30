@@ -2,7 +2,7 @@ const vm=require('node:vm'), fs=require('node:fs'), assert=require('node:assert/
 const {File,Blob}=globalThis;
 class TFolder {constructor(path){this.path=path}}
 class TFile {constructor(path){this.path=path;this.name=path.split('/').pop();this.extension='md';this.basename=this.name.slice(0,-3)}}
-class Plugin {addCommand(){} addRibbonIcon(){} addSettingTab(){} registerEvent(){} register(){} async loadData(){return {unreadRoot:'Books',debug:true}}}
+class Plugin {addCommand(){} addRibbonIcon(){} addSettingTab(){} registerEvent(){} register(){} async loadData(){return this.data||{unreadRoot:'Books',debug:true}} async saveData(data){this.data=structuredClone(data)}}
 const api={TFolder,TFile,Plugin,MarkdownView:class{},PluginSettingTab:class{},FuzzySuggestModal:class{},Platform:{isIosApp:true},Notice:class{constructor(message){throw Error(message)}}};
 const phone=new Map();
 const workspaceEvents=[];
@@ -14,10 +14,28 @@ const vault={getName:()=> '仓库',getMarkdownFiles:()=>[...files.values()].filt
 const ctx={module:{},require(n){assert.equal(n,'obsidian');return api},crypto,Intl,console,TextEncoder,TextDecoder,File,Blob,URL,URLSearchParams,setTimeout,clearTimeout,window:{},localStorage:{getItem:k=>phone.get(k),setItem:(k,v)=>phone.set(k,v)},Image:class{async decode(){}},document:{createElement:()=>({getContext:()=>({drawImage(){}}),toBlob:cb=>cb(new Blob([png]))})},navigator:{canShare:()=>true,share:async d=>{shared=d.files[0]}}};
 vm.runInNewContext(fs.readFileSync('release/card-reader-epub/main.js','utf8')+'\nmodule.exports.verify={coverSvg,selectRandomCover};',ctx);
 (async()=>{
- const p=new ctx.module.exports.default();p.app={vault,workspace:{on(name,handler){workspaceEvents.push([name,handler])},onLayoutReady(){},getActiveViewOfType:()=>null,getLeavesOfType:()=>[]}};await p.onload();
+ const p=new ctx.module.exports.default();p.app={loadLocalStorage:k=>phone.get(k),saveLocalStorage:(k,v)=>phone.set(k,structuredClone(v)),vault,workspace:{on(name,handler){workspaceEvents.push([name,handler])},onLayoutReady(){},getActiveViewOfType:()=>null,getLeavesOfType:()=>[]}};await p.onload();
  const first=files.get('Books/✅ A.md');
  assert.equal(p.library.read.has(first.path),false);
  await p.library.toggle(first);assert.equal(p.library.read.has(first.path),true);
+ for(const platform of [{isMacOS:true},{isWin:true},{isMobileApp:true,isIosApp:true}]){
+   api.Platform=platform;
+   let mark;
+   const row={dataset:{path:first.path},querySelector:()=>mark,append:b=>{mark=b}};
+   p.library.documents=()=>[{querySelectorAll:()=>[row],createElement:()=>({style:{},classList:{toggle(){}},setAttribute(){}})}];
+   p.library.paint();
+   assert.equal(mark.textContent,'✓');
+   assert.equal(mark.style.order,'-1');
+   assert.notEqual(mark.style.marginLeft,'auto');
+ }
+ delete p.library.documents;
+ api.Platform={isIosApp:true};
+ assert(!files.has('EPUB 阅读记录'));
+ const original=structuredClone(p.data);
+ p.data.readingEvents=[];p.library.events=[];
+ await p.onExternalSettingsChange();
+ assert(p.library.read.has(first.path));
+ assert.deepEqual(p.data.readingEvents,original.readingEvents);
  assert.equal(content.get(first.path),'# 甲\n\n甲文');
  assert.equal(p.library.files(['/','Books','Books/子']).length,2);
  for(let template=0;template<12;template++)assert.match(ctx.module.exports.verify.coverSvg('谈话录',{template}),/谈话录/);
@@ -45,6 +63,14 @@ vm.runInNewContext(fs.readFileSync('release/card-reader-epub/main.js','utf8')+'\
  items.find(item=>item.title==='汇编文件夹（未读）为 EPUB').run();
  assert.equal(JSON.stringify(clicked),JSON.stringify({roots:['Books'],mode:'unread'}));
  await p.library.toggle(first);assert.equal(p.library.read.has(first.path),false);
+ p.data=original;
+ await p.onExternalSettingsChange();
+ assert(!p.library.read.has(first.path));
+ const legacy='EPUB 阅读记录/阅读状态-test.md';
+ await vault.create(legacy,JSON.stringify([1,'mac','Books/子/B.md',true]));
+ await p.library.load();files.delete(legacy);await p.library.load();
+ assert(p.library.read.has('Books/子/B.md'));
+ assert.equal(p.data.readingEvents.length,2);
  p.library.stop = ()=>{};
  clearTimeout(p.library.timer);
  console.log('verified reading persistence, folder unread menu, templates, iOS share payload');

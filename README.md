@@ -27,13 +27,15 @@ Turn your Obsidian notes and reading lists into EPUB books.
 3. 从设置页顶部选择「导出未读」或「导出已读」。也可右键文件夹，选择「汇编文件夹（全部）为 EPUB」或「汇编文件夹（未读）为 EPUB」；两项均遵循「包含子文件夹」设置。只想导出一篇时，可在命令面板搜索「导出当前文档」。
 4. 在「封面」选模板或上传仓库图片。文件夹专属封面优先使用。
 
-阅读状态单独保存在仓库的 `EPUB 阅读记录/`，不修改源笔记或文件名。使用 Obsidian Sync 时，请让各设备同步该文件夹。转换与封面生成均在本机完成。手机布局和导出流程已做模拟验证，iPhone 和 iPhone Duo 仍待真机验证。
+阅读状态保存在插件 data.json 和本机仓库缓存，不再创建记录笔记。旧记录自动导入，确认迁移后可备份移走。多端需使用 0.8.1 或更高版本并开启「同步 → 已安装的第三方插件」，这也会同步其他插件和设置。转换与封面生成均在本机完成。手机布局和导出流程已做模拟验证，iPhone 和 iPhone Duo 仍待真机验证。
 
 如果 iOS 上分享菜单无法打开，更新到 0.6.9 后重试「分享到其他 App」。插件会优先使用 Obsidian 的原生文件分享接口；仍无法分享时，弹窗会显示接口错误，可先保存到仓库，再从文件列表长按 EPUB，使用 Obsidian 的「分享」发送到微信读书。
 
 ## English quick start
 
 Install the three release assets into `.obsidian/plugins/card-reader-epub/`, then enable the plugin under **Community plugins**. Configure the collection folders and export a book containing either read or unread notes. On iOS, use the share sheet to save the EPUB to Files. Cover styles can be set globally or per folder.
+
+Reading status is stored in plugin data and a vault-local cache. For Sync, enable Installed community plugins on each device (also syncs other plugins and their settings). Legacy logs are imported automatically.
 
 ## Build and license
 
